@@ -1,0 +1,45 @@
+/* ============================================================
+   图片雪花层
+   开场动画播完后，first.png / second.png / third.png 三张图片
+   像雪花一样随机飘落：大小、速度、旋转、摆动各不相同。
+   ============================================================ */
+
+.snow-layer {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    pointer-events: none;   /* 不挡住页面本身的交互 */
+    /* 1 = 垫在蛋糕和祝福文字后面，只当背景雪；
+       想让它飘在所有内容之上，把这里改成 10 即可 */
+    z-index: 1;
+}
+
+.snow-flake {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: block;
+    height: auto;
+    border-radius: 10px;
+    user-select: none;
+    -webkit-user-drag: none;
+    /* 只动 transform / opacity，交给 GPU 合成，避免掉帧 */
+    will-change: transform, opacity;
+    transform-origin: 50% 50%;
+    backface-visibility: hidden;
+    box-shadow:
+        0 6px 18px rgba(0, 0, 0, 0.35),
+        0 0 14px rgba(255, 215, 0, 0.18);
+    filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.22));
+}
+
+/* 系统开启「减少动态效果」时去掉多余光效 */
+@media (prefers-reduced-motion: reduce) {
+    .snow-flake {
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+        filter: none;
+    }
+}

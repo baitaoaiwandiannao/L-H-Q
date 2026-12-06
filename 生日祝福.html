@@ -1,0 +1,842 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>生日快乐 · 粒子蛋糕</title>
+    <!-- 图片雪花动画的样式 -->
+    <link rel="stylesheet" href="css/snow.css">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        html,
+        body {
+            height: 100%;
+        }
+
+        body {
+            min-height: 100vh;
+            min-height: 100dvh;
+            background: 
+                radial-gradient(circle at 10% 10%, rgba(255, 182, 193, 0.08), transparent 25%),
+                radial-gradient(circle at 90% 20%, rgba(255, 215, 0, 0.08), transparent 25%),
+                radial-gradient(circle at 50% 90%, rgba(255, 105, 180, 0.08), transparent 28%),
+                linear-gradient(135deg, #111326 0%, #1c1d35 45%, #0f172a 100%);
+            background-attachment: fixed;
+            overflow: hidden;
+            font-family: "Microsoft YaHei", "PingFang SC", serif;
+            /* 手机上禁止误触缩放拖拽造成的白边 */
+            overscroll-behavior: none;
+            -webkit-text-size-adjust: 100%;
+            text-size-adjust: 100%;
+        }
+
+        /*
+         * 舞台：内部一律用固定逻辑尺寸排版，
+         * 再由脚本按“实测绘制包围盒”算出 scale 和位移，
+         * 整体等比缩放到任意浏览器长宽，蛋糕和黄色文字永不被裁。
+         */
+        .stage {
+            position: fixed;
+            top: 0;
+            left: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 64px;
+            width: max-content;
+            height: max-content;
+            padding: 14px;
+            z-index: 2;
+            transform-origin: 0 0;
+            transform: translate(0px, 0px) scale(1);
+            will-change: transform;
+        }
+
+        /* 舞台自身做缩放，内部一律用绝对定位坐标测量（见页脚脚本） */
+
+        #cakeCanvas {
+            display: block;
+            width: 500px;
+            height: 600px;
+            z-index: 3;
+        }
+
+        #bgCanvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+            pointer-events: none;
+        }
+
+        .blessing {
+            writing-mode: vertical-rl;
+            text-orientation: upright;
+            /* 禁止换行：高度不足时只允许由脚本整体缩放，
+               不能把“顺遂”挤到第二列，否则读起来就乱了 */
+            white-space: nowrap;
+            font-size: 42px;
+            font-weight: 300;
+            letter-spacing: 20px;
+            color: #ffd700;
+            text-shadow: 
+                0 0 10px rgba(255, 215, 0, 0.8),
+                0 0 20px rgba(255, 215, 0, 0.5),
+                0 0 40px rgba(255, 100, 100, 0.3);
+            opacity: 0;
+            animation: fadeInVertical 3s ease-out 1.5s forwards;
+            z-index: 3;
+        }
+
+        .blessing span {
+            /* 必须是 inline：block 会让竖排容器变成“从右往左横排”，
+               既读反了顺序，窄屏时还容易超出宽度被裁掉 */
+            display: inline;
+            opacity: 0;
+            animation: charFadeIn 0.8s ease-out forwards;
+        }
+
+        .blessing span:nth-child(1) { animation-delay: 1.8s; }
+        .blessing span:nth-child(2) { animation-delay: 2.1s; }
+        .blessing span:nth-child(3) { animation-delay: 2.4s; }
+        .blessing span:nth-child(4) { animation-delay: 2.7s; }
+        .blessing span:nth-child(5) { animation-delay: 3.0s; }
+        .blessing span:nth-child(6) { animation-delay: 3.3s; }
+        .blessing span:nth-child(7) { animation-delay: 3.6s; }
+        .blessing span:nth-child(8) { animation-delay: 3.9s; }
+
+        @keyframes fadeInVertical {
+            from {
+                opacity: 0;
+                transform: translateX(30px);
+            }
+            to {
+                opacity: 1;
+                transform: translateX(0);
+            }
+        }
+
+        @keyframes charFadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .subtitle {
+            writing-mode: vertical-rl;
+            text-orientation: upright;
+            white-space: nowrap;
+            font-size: 18px;
+            letter-spacing: 12px;
+            color: rgba(255, 255, 255, 0.6);
+            margin-top: 30px;
+            opacity: 0;
+            animation: fadeInVertical 2s ease-out 4.5s forwards;
+            z-index: 3;
+        }
+
+        .text-column {
+            /* 祝福字和副标题都是竖排竖列，所以两列并排；
+               纵向堆叠会把高度撑得远超屏幕，导致上下被裁 */
+            display: flex;
+            flex-direction: row;
+            align-items: flex-start;
+            gap: 26px;
+        }
+
+        /* ------------------------------------------------------------
+           竖屏 / 手机：蛋糕在上、文字在下，舞台逻辑尺寸随之变化，
+           再由脚本统一等比缩放，保证黄色文字完整可见。
+           ------------------------------------------------------------ */
+        @media (orientation: portrait) {
+            .stage {
+                flex-direction: column;
+                gap: 8px;
+                padding: 10px;
+            }
+
+            .text-column {
+                gap: 22px;
+            }
+
+            .blessing {
+                font-size: 38px;
+                letter-spacing: 14px;
+            }
+
+            .subtitle {
+                font-size: 16px;
+                letter-spacing: 10px;
+                margin-top: 0;
+                /* 副标题比祝福字短，下移一点视觉更平衡 */
+                margin-top: 18px;
+            }
+
+            #cakeCanvas {
+                width: 420px;
+                height: 504px;
+            }
+        }
+
+        /* 竖屏小屏（多数手机）：进一步收紧，留出安全边距 */
+        @media (orientation: portrait) and (max-width: 430px) {
+            .blessing {
+                font-size: 34px;
+                letter-spacing: 14px;
+            }
+
+            #cakeCanvas {
+                width: 360px;
+                height: 432px;
+            }
+        }
+
+        /* 横屏矮屏（横置手机）：蛋糕与文字并排，整体缩放后仍完整 */
+        @media (orientation: landscape) and (max-height: 480px) {
+            .stage {
+                gap: 36px;
+            }
+
+            #cakeCanvas {
+                width: 380px;
+                height: 456px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <canvas id="bgCanvas"></canvas>
+
+    <div class="stage" id="stage">
+        <canvas id="cakeCanvas" width="500" height="600"></canvas>
+        
+        <div class="text-column">
+            <div class="blessing">
+                <span>生</span><span>日</span><span>快</span><span>乐</span><span>万</span><span>事</span><span>顺</span><span>遂</span>
+            </div>
+            <div class="subtitle">愿每一岁都奔走在热爱里</div>
+        </div>
+    </div>
+
+    <script>
+        const cakeCanvas = document.getElementById('cakeCanvas');
+        const cakeCtx = cakeCanvas.getContext('2d');
+        const cakeWidth = cakeCanvas.width;
+        const cakeHeight = cakeCanvas.height;
+
+        const bgCanvas = document.getElementById('bgCanvas');
+        const bgCtx = bgCanvas.getContext('2d');
+
+        let particles = [];
+        let targets = [];
+
+        bgCanvas.width = window.innerWidth;
+        bgCanvas.height = window.innerHeight;
+
+        window.addEventListener('resize', () => {
+            bgCanvas.width = window.innerWidth;
+            bgCanvas.height = window.innerHeight;
+        });
+
+        class FloatingCake {
+            constructor() {
+                this.reset();
+            }
+
+            reset() {
+                this.x = Math.random() * bgCanvas.width;
+                this.y = bgCanvas.height + Math.random() * 200;
+                this.size = 18 + Math.random() * 24;
+                this.speedY = 0.4 + Math.random() * 1.2;
+                this.speedX = (Math.random() - 0.5) * 0.6;
+                this.rotation = Math.random() * Math.PI * 2;
+                this.rotationSpeed = (Math.random() - 0.5) * 0.015;
+                this.opacity = 0.25 + Math.random() * 0.35;
+                this.bobPhase = Math.random() * Math.PI * 2;
+                this.layerCount = 2 + Math.floor(Math.random() * 2);
+                this.colorSet = [
+                    ['#ff9999', '#ff6666', '#ffffff'],
+                    ['#ffd700', '#ffec8b', '#fffaf0'],
+                    ['#87ceeb', '#4682b4', '#ffffff'],
+                    ['#ffb6c1', '#ff8fa3', '#ffffff']
+                ][Math.floor(Math.random() * 4)];
+            }
+
+            update(time) {
+                this.y -= this.speedY;
+                this.x += this.speedX + Math.sin(time * 0.001 + this.bobPhase) * 0.3;
+                this.rotation += this.rotationSpeed;
+
+                if (this.y < -this.size * 3) {
+                    this.reset();
+                }
+            }
+
+            draw(ctx, time) {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.rotate(this.rotation);
+                ctx.globalAlpha = this.opacity;
+
+                const s = this.size;
+                const [c1, c2, cream] = this.colorSet;
+
+                for (let i = 0; i < this.layerCount; i++) {
+                    const layerY = i * s * 0.35;
+                    const layerScale = 1 - i * 0.18;
+
+                    ctx.fillStyle = i % 2 === 0 ? c1 : c2;
+                    ctx.beginPath();
+                    ctx.roundRect(-s * layerScale, layerY, s * 2 * layerScale, s * 0.3, 4);
+                    ctx.fill();
+
+                    ctx.fillStyle = cream;
+                    ctx.beginPath();
+                    ctx.arc(-s * layerScale * 0.7, layerY + s * 0.15, 2, 0, Math.PI * 2);
+                    ctx.arc(0, layerY + s * 0.18, 2.5, 0, Math.PI * 2);
+                    ctx.arc(s * layerScale * 0.7, layerY + s * 0.15, 2, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                const topY = this.layerCount * s * 0.35;
+
+                ctx.fillStyle = '#ff4757';
+                ctx.beginPath();
+                ctx.arc(0, topY - 4, 5, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#2ed573';
+                ctx.beginPath();
+                ctx.ellipse(0, topY - 9, 3, 5, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.strokeStyle = '#fffacd';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(0, topY - 14);
+                ctx.lineTo(0, topY - 22);
+                ctx.stroke();
+
+                const flicker = Math.sin(time * 0.008 + this.bobPhase) * 1.5;
+                ctx.fillStyle = '#ffa502';
+                ctx.beginPath();
+                ctx.ellipse(0, topY - 25 + flicker, 3, 5, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                const glow = ctx.createRadialGradient(0, topY - 25, 0, 0, topY - 25, 12);
+                glow.addColorStop(0, 'rgba(255, 165, 2, 0.4)');
+                glow.addColorStop(1, 'rgba(255, 165, 2, 0)');
+                ctx.fillStyle = glow;
+                ctx.beginPath();
+                ctx.arc(0, topY - 25, 12, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.restore();
+            }
+        }
+
+        class Star {
+            constructor() {
+                this.x = Math.random() * bgCanvas.width;
+                this.y = Math.random() * bgCanvas.height;
+                this.size = 1 + Math.random() * 2.5;
+                this.opacity = 0.3 + Math.random() * 0.5;
+                this.twinklePhase = Math.random() * Math.PI * 2;
+                this.twinkleSpeed = 0.015 + Math.random() * 0.03;
+            }
+
+            update(time) {
+                this.twinklePhase += this.twinkleSpeed;
+            }
+
+            draw(ctx, time) {
+                const alpha = this.opacity * (0.6 + Math.sin(this.twinklePhase + time * 0.003) * 0.4);
+                ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.fill();
+
+                if (this.size > 1.8) {
+                    ctx.strokeStyle = `rgba(255, 215, 0, ${alpha * 0.6})`;
+                    ctx.lineWidth = 1;
+                    ctx.beginPath();
+                    ctx.moveTo(this.x - this.size * 1.5, this.y);
+                    ctx.lineTo(this.x + this.size * 1.5, this.y);
+                    ctx.moveTo(this.x, this.y - this.size * 1.5);
+                    ctx.lineTo(this.x, this.y + this.size * 1.5);
+                    ctx.stroke();
+                }
+            }
+        }
+
+        const floatingCakes = [];
+        const stars = [];
+
+        for (let i = 0; i < 12; i++) {
+            floatingCakes.push(new FloatingCake());
+        }
+
+        for (let i = 0; i < 80; i++) {
+            stars.push(new Star());
+        }
+
+        function generateCakeTargets() {
+            const centerX = cakeWidth / 2;
+            const baseY = cakeHeight - 80;
+
+            const colors = {
+                plate: '#c0c0c0',
+                bottomLayer: '#f8b4c4',
+                middleLayer: '#ffd1dc',
+                topLayer: '#ffe4e9',
+                cream: '#ffffff',
+                strawberry: '#ff4757',
+                candle: '#fffacd',
+                flame: '#ffa502',
+                decoration: '#ff6b81',
+                chocolate: '#8b4513'
+            };
+
+            for (let i = 0; i < 60; i++) {
+                const angle = (i / 60) * Math.PI * 2;
+                const r = 180;
+                targets.push({
+                    x: centerX + Math.cos(angle) * r,
+                    y: baseY + Math.sin(angle) * 15,
+                    color: colors.plate,
+                    size: 2.5
+                });
+            }
+
+            for (let x = centerX - 180; x <= centerX + 180; x += 6) {
+                targets.push({
+                    x: x,
+                    y: baseY,
+                    color: colors.plate,
+                    size: 2
+                });
+            }
+
+            const bottomHeight = 90;
+            const bottomWidth = 160;
+            const bottomY = baseY - bottomHeight;
+
+            for (let y = bottomY; y <= baseY - 5; y += 4) {
+                targets.push({ x: centerX - bottomWidth, y: y, color: colors.bottomLayer, size: 2.5 });
+                targets.push({ x: centerX + bottomWidth, y: y, color: colors.bottomLayer, size: 2.5 });
+            }
+
+            for (let x = -bottomWidth + 10; x <= bottomWidth - 10; x += 12) {
+                for (let y = bottomY + 10; y <= baseY - 10; y += 12) {
+                    targets.push({
+                        x: centerX + x,
+                        y: y,
+                        color: colors.bottomLayer,
+                        size: 2
+                    });
+                }
+            }
+
+            for (let x = -bottomWidth - 5; x <= bottomWidth + 5; x += 5) {
+                const wave = Math.sin(x * 0.08) * 4;
+                targets.push({
+                    x: centerX + x,
+                    y: bottomY + wave,
+                    color: colors.cream,
+                    size: 3
+                });
+            }
+
+            const middleHeight = 75;
+            const middleWidth = 125;
+            const middleY = bottomY - middleHeight;
+
+            for (let y = middleY; y <= bottomY - 5; y += 4) {
+                targets.push({ x: centerX - middleWidth, y: y, color: colors.middleLayer, size: 2.5 });
+                targets.push({ x: centerX + middleWidth, y: y, color: colors.middleLayer, size: 2.5 });
+            }
+
+            for (let x = -middleWidth + 8; x <= middleWidth - 8; x += 12) {
+                for (let y = middleY + 8; y <= bottomY - 8; y += 12) {
+                    targets.push({
+                        x: centerX + x,
+                        y: y,
+                        color: colors.middleLayer,
+                        size: 2
+                    });
+                }
+            }
+
+            for (let x = -middleWidth - 5; x <= middleWidth + 5; x += 5) {
+                const wave = Math.sin(x * 0.1) * 3.5;
+                targets.push({
+                    x: centerX + x,
+                    y: middleY + wave,
+                    color: colors.cream,
+                    size: 3
+                });
+            }
+
+            const topHeight = 60;
+            const topWidth = 90;
+            const topY = middleY - topHeight;
+
+            for (let y = topY; y <= middleY - 5; y += 4) {
+                targets.push({ x: centerX - topWidth, y: y, color: colors.topLayer, size: 2.5 });
+                targets.push({ x: centerX + topWidth, y: y, color: colors.topLayer, size: 2.5 });
+            }
+
+            for (let x = -topWidth + 6; x <= topWidth - 6; x += 10) {
+                for (let y = topY + 6; y <= middleY - 6; y += 10) {
+                    targets.push({
+                        x: centerX + x,
+                        y: y,
+                        color: colors.topLayer,
+                        size: 2
+                    });
+                }
+            }
+
+            for (let x = -topWidth - 3; x <= topWidth + 3; x += 4) {
+                const wave = Math.sin(x * 0.15) * 5;
+                targets.push({
+                    x: centerX + x,
+                    y: topY + wave - 2,
+                    color: colors.cream,
+                    size: 3.5
+                });
+            }
+
+            const strawberryPositions = [
+                { y: bottomY + 5, count: 6, r: bottomWidth - 15 },
+                { y: middleY + 5, count: 5, r: middleWidth - 12 },
+                { y: topY + 3, count: 4, r: topWidth - 10 }
+            ];
+
+            strawberryPositions.forEach(layer => {
+                for (let i = 0; i < layer.count; i++) {
+                    const angle = (i / layer.count) * Math.PI * 2;
+                    const sx = centerX + Math.cos(angle) * layer.r;
+                    const sy = layer.y + Math.sin(angle) * 6;
+
+                    for (let j = 0; j < 8; j++) {
+                        const a = (j / 8) * Math.PI * 2;
+                        targets.push({
+                            x: sx + Math.cos(a) * 6,
+                            y: sy + Math.sin(a) * 8,
+                            color: colors.strawberry,
+                            size: 2.5
+                        });
+                    }
+
+                    targets.push({
+                        x: sx,
+                        y: sy - 8,
+                        color: '#2ed573',
+                        size: 2
+                    });
+                }
+            });
+
+            const candleCount = 5;
+            const candleWidth = 6;
+            const candleHeight = 35;
+            const candleBaseY = topY - 10;
+
+            for (let i = 0; i < candleCount; i++) {
+                const cx = centerX - 40 + i * 20;
+
+                for (let y = candleBaseY - candleHeight; y <= candleBaseY; y += 3) {
+                    targets.push({
+                        x: cx,
+                        y: y,
+                        color: colors.candle,
+                        size: 2.5
+                    });
+                }
+
+                targets.push({
+                    x: cx,
+                    y: candleBaseY - candleHeight - 8,
+                    color: colors.flame,
+                    size: 3,
+                    isFlame: true,
+                    baseX: cx,
+                    baseY: candleBaseY - candleHeight - 8
+                });
+            }
+
+            for (let i = 0; i < 12; i++) {
+                const angle = (i / 12) * Math.PI * 2;
+                const dx = centerX + Math.cos(angle) * (bottomWidth - 5);
+                const dy = bottomY + 15 + Math.random() * 20;
+                targets.push({
+                    x: dx,
+                    y: dy,
+                    color: colors.chocolate,
+                    size: 2
+                });
+            }
+
+            for (let i = 0; i < 30; i++) {
+                const layer = Math.floor(Math.random() * 3);
+                let ly, lw;
+                if (layer === 0) { ly = bottomY + 20; lw = bottomWidth - 20; }
+                else if (layer === 1) { ly = middleY + 15; lw = middleWidth - 15; }
+                else { ly = topY + 12; lw = topWidth - 10; }
+
+                targets.push({
+                    x: centerX + (Math.random() - 0.5) * lw * 2,
+                    y: ly + Math.random() * 30,
+                    color: ['#ff6b81', '#ffd700', '#70a1ff', '#ffffff'][Math.floor(Math.random() * 4)],
+                    size: 1.5
+                });
+            }
+        }
+
+        function createParticles() {
+            generateCakeTargets();
+
+            targets.forEach((target, index) => {
+                const angle = Math.random() * Math.PI * 2;
+                const distance = 200 + Math.random() * 300;
+
+                particles.push({
+                    x: target.x + Math.cos(angle) * distance,
+                    y: target.y + Math.sin(angle) * distance,
+                    targetX: target.x,
+                    targetY: target.y,
+                    color: target.color,
+                    size: target.size,
+                    speed: 0.02 + Math.random() * 0.03,
+                    delay: index * 0.8 + Math.random() * 500,
+                    arrived: false,
+                    isFlame: target.isFlame || false,
+                    baseX: target.baseX || target.x,
+                    baseY: target.baseY || target.y,
+                    phase: Math.random() * Math.PI * 2
+                });
+            });
+        }
+
+        function easeOutCubic(t) {
+            return 1 - Math.pow(1 - t, 3);
+        }
+
+        let startTime = Date.now();
+
+        function animate() {
+            const elapsed = Date.now() - startTime;
+
+            bgCtx.clearRect(0, 0, bgCanvas.width, bgCanvas.height);
+
+            const bgGradient = bgCtx.createRadialGradient(
+                bgCanvas.width / 2,
+                bgCanvas.height / 2,
+                80,
+                bgCanvas.width / 2,
+                bgCanvas.height / 2,
+                400
+            );
+            bgGradient.addColorStop(0, 'rgba(255, 182, 193, 0.12)');
+            bgGradient.addColorStop(0.5, 'rgba(255, 215, 0, 0.06)');
+            bgGradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            bgCtx.fillStyle = bgGradient;
+            bgCtx.fillRect(0, 0, bgCanvas.width, bgCanvas.height);
+
+            stars.forEach(star => {
+                star.update(elapsed);
+                star.draw(bgCtx, elapsed);
+            });
+
+            floatingCakes.forEach(cake => {
+                cake.update(elapsed);
+                cake.draw(bgCtx, elapsed);
+            });
+
+            cakeCtx.clearRect(0, 0, cakeWidth, cakeHeight);
+
+            const cakeGlow = cakeCtx.createRadialGradient(
+                cakeWidth / 2,
+                cakeHeight / 2,
+                50,
+                cakeWidth / 2,
+                cakeHeight / 2,
+                300
+            );
+            cakeGlow.addColorStop(0, 'rgba(255, 182, 193, 0.18)');
+            cakeGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            cakeCtx.fillStyle = cakeGlow;
+            cakeCtx.fillRect(0, 0, cakeWidth, cakeHeight);
+
+            particles.forEach(p => {
+                if (elapsed < p.delay) {
+                    return;
+                }
+
+                if (!p.arrived) {
+                    const progress = Math.min((elapsed - p.delay) * p.speed / 10, 1);
+                    const eased = easeOutCubic(progress);
+
+                    p.x = p.x + (p.targetX - p.x) * eased * 0.1;
+                    p.y = p.y + (p.targetY - p.y) * eased * 0.1;
+
+                    if (Math.abs(p.x - p.targetX) < 0.5 && Math.abs(p.y - p.targetY) < 0.5) {
+                        p.arrived = true;
+                        p.x = p.targetX;
+                        p.y = p.targetY;
+                    }
+                }
+
+                if (p.isFlame) {
+                    p.phase += 0.15;
+                    const flickerX = Math.sin(p.phase) * 2;
+                    const flickerY = Math.cos(p.phase * 1.3) * 1.5;
+                    p.x = p.baseX + flickerX;
+                    p.y = p.baseY + flickerY;
+
+                    const glow = cakeCtx.createRadialGradient(p.x, p.y, 0, p.x, p.y, 15);
+                    glow.addColorStop(0, 'rgba(255, 165, 2, 0.6)');
+                    glow.addColorStop(1, 'rgba(255, 165, 2, 0)');
+                    cakeCtx.fillStyle = glow;
+                    cakeCtx.beginPath();
+                    cakeCtx.arc(p.x, p.y, 15, 0, Math.PI * 2);
+                    cakeCtx.fill();
+                }
+
+                cakeCtx.beginPath();
+                cakeCtx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                cakeCtx.fillStyle = p.color;
+                cakeCtx.fill();
+
+                if (p.arrived && Math.random() > 0.95) {
+                    cakeCtx.beginPath();
+                    cakeCtx.arc(p.x, p.y, p.size * 2, 0, Math.PI * 2);
+                    cakeCtx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+                    cakeCtx.fill();
+                }
+            });
+
+            requestAnimationFrame(animate);
+        }
+
+        createParticles();
+        animate();
+    </script>
+
+    <script>
+        /* ============================================================
+           舞台自适应缩放
+           ------------------------------------------------------------
+           要点：竖排（vertical-rl）文字的真实绘制范围不等于容器尺寸，
+           而且元素可能带入场动画的 transform，直接用 getBoundingClientRect
+           会量到偏移值。这里改用 offset* 系列（不受 transform 影响）
+           量出每个元素的未缩放位置，取并集后整体等比缩放并居中。
+
+           结果：不论浏览器多宽多窄、手机 / 平板 / 电脑、横屏还是竖屏，
+           蛋糕和黄色祝福文字都完整可见，不会被边缘裁掉。
+           ============================================================ */
+        (function () {
+            'use strict';
+
+            var stage = document.getElementById('stage');
+            if (!stage) return;
+
+            var cakeCanvas = document.getElementById('cakeCanvas');
+            var blessing = document.querySelector('.blessing');
+            var subtitle = document.querySelector('.subtitle');
+
+            var SAFE = 0.94;      // 四周留约 3% 边距，避免贴边
+            var MIN_SCALE = 0.1;
+
+            // 元素的“未缩放”绘制范围（相对舞台），offset* 不受 transform 影响
+            function box(el) {
+                if (!el) return null;
+                var w = el.offsetWidth;
+                var h = el.offsetHeight;
+                if (!w && !h) return null;
+                var x = 0, y = 0, node = el, guard = 0;
+                while (node && node !== stage && guard++ < 20) {
+                    x += node.offsetLeft;
+                    y += node.offsetTop;
+                    node = node.offsetParent;
+                }
+                return { left: x, top: y, right: x + w, bottom: y + h };
+            }
+
+            function unionBox() {
+                var list = [box(cakeCanvas), box(blessing), box(subtitle)].filter(Boolean);
+                if (!list.length) return null;
+                var left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+                for (var i = 0; i < list.length; i++) {
+                    if (list[i].left < left) left = list[i].left;
+                    if (list[i].top < top) top = list[i].top;
+                    if (list[i].right > right) right = list[i].right;
+                    if (list[i].bottom > bottom) bottom = list[i].bottom;
+                }
+                return { left: left, top: top, width: right - left, height: bottom - top };
+            }
+
+            function fitStage() {
+                var vw = window.innerWidth;
+                var vh = window.innerHeight;
+                if (!vw || !vh) return;
+
+                // 先复位，offset* 本身不受 transform 影响，但复位更稳妥
+                stage.style.transform = 'translate(0px, 0px) scale(1)';
+
+                var b = unionBox();
+                if (!b || !b.width || !b.height) return;
+
+                var scale = Math.min((vw * SAFE) / b.width, (vh * SAFE) / b.height);
+                if (!isFinite(scale) || scale <= 0) scale = 1;
+                scale = Math.max(scale, MIN_SCALE);
+
+                var tx = (vw - b.width * scale) / 2 - b.left * scale;
+                var ty = (vh - b.height * scale) / 2 - b.top * scale;
+
+                stage.style.transform =
+                    'translate(' + tx.toFixed(2) + 'px,' + ty.toFixed(2) + 'px) scale(' +
+                    scale.toFixed(4) + ')';
+            }
+
+            fitStage();
+
+            window.addEventListener('resize', fitStage);
+            window.addEventListener('orientationchange', function () {
+                setTimeout(fitStage, 150);
+                setTimeout(fitStage, 600);
+            });
+            // 手机地址栏收起/展开会改变可视高度
+            if (window.visualViewport) {
+                window.visualViewport.addEventListener('resize', fitStage);
+            }
+            window.addEventListener('load', fitStage);
+            // 字体加载完成后文字尺寸可能微变，再校一次
+            if (document.fonts && document.fonts.ready) {
+                document.fonts.ready.then(fitStage);
+            }
+            // 首屏几次校准，兜住布局抖动（不改动画，不会打断入场）
+            setTimeout(fitStage, 300);
+            setTimeout(fitStage, 1500);
+            setTimeout(fitStage, 4000);
+            setTimeout(fitStage, 7200);
+        })();
+    </script>
+
+    <!-- 开场动画播完后，三张图片像雪花一样飘落 -->
+    <script src="js/snow.js"></script>
+</body>
+</html>
