@@ -6,6 +6,9 @@
     <title>生日快乐 · 粒子蛋糕</title>
     <!-- 图片雪花动画的样式 -->
     <link rel="stylesheet" href="css/snow.css">
+    <!-- 音频按钮 / 火柴人战斗场景的样式 -->
+    <link rel="stylesheet" href="css/scene.css">
+    <script>window.__BIRTHDAY_AUDIO_CONTROLLED__ = true;</script>
     <style>
         * {
             margin: 0;
@@ -838,5 +841,20 @@
 
     <!-- 开场动画播完后，三张图片像雪花一样飘落 -->
     <script src="js/snow.js"></script>
+
+    <!-- 火柴人大战：30 秒后登场，一直循环 -->
+    <canvas id="fightCanvas"></canvas>
+    <div class="fight-backdrop"></div>
+
+    <!-- 浏览器禁止无交互自动播放，这里需要点一下 -->
+    <div class="start-hint">
+        <button class="start-btn" type="button">▶ 点击开始</button>
+        <span class="start-sub">建议打开声音</span>
+    </div>
+    <button class="mute-btn" type="button" title="静音 / 取消静音">🔊</button>
+
+    <!-- 音频流程：happy.mp3 播 18 秒 → 飘落 + silly-funk 循环 → 30 秒后开打 -->
+    <script src="js/audio.js"></script>
+    <script src="js/fight.js"></script>
 </body>
 </html>
