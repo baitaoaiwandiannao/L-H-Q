@@ -1,0 +1,109 @@
+/* ============================================================
+   音频控制 / 开始按钮 / 火柴人战斗画布
+   ============================================================ */
+
+/* ---------------------------- 开始按钮 ---------------------------- */
+.start-hint {
+    position: fixed;
+    left: 50%;
+    bottom: 34px;
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    z-index: 30;
+    transition: opacity .6s ease, transform .6s ease;
+}
+
+.start-hint.hidden {
+    opacity: 0;
+    transform: translateX(-50%) translateY(14px);
+    pointer-events: none;
+}
+
+.start-btn {
+    appearance: none;
+    border: 1px solid rgba(255, 215, 0, .55);
+    background: rgba(20, 22, 42, .72);
+    color: #ffd700;
+    font-family: inherit;
+    font-size: 15px;
+    letter-spacing: 2px;
+    padding: 11px 26px;
+    border-radius: 999px;
+    cursor: pointer;
+    backdrop-filter: blur(6px);
+    box-shadow: 0 0 18px rgba(255, 215, 0, .22), inset 0 0 12px rgba(255, 215, 0, .06);
+    animation: startPulse 2.4s ease-in-out infinite;
+}
+
+.start-btn:hover {
+    background: rgba(35, 38, 68, .85);
+    box-shadow: 0 0 26px rgba(255, 215, 0, .34), inset 0 0 14px rgba(255, 215, 0, .1);
+}
+
+.start-sub {
+    font-size: 11px;
+    letter-spacing: 1px;
+    color: rgba(255, 255, 255, .42);
+}
+
+@keyframes startPulse {
+    0%, 100% { box-shadow: 0 0 16px rgba(255, 215, 0, .18), inset 0 0 10px rgba(255, 215, 0, .05); }
+    50%      { box-shadow: 0 0 28px rgba(255, 215, 0, .38), inset 0 0 16px rgba(255, 215, 0, .12); }
+}
+
+/* ---------------------------- 静音按钮 ---------------------------- */
+.mute-btn {
+    position: fixed;
+    right: 16px;
+    bottom: 16px;
+    z-index: 31;
+    appearance: none;
+    border: 1px solid rgba(255, 255, 255, .16);
+    background: rgba(18, 20, 38, .6);
+    color: rgba(255, 255, 255, .72);
+    font-size: 15px;
+    line-height: 1;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    cursor: pointer;
+    backdrop-filter: blur(6px);
+    opacity: 0;
+    transition: opacity .5s ease, background .2s ease;
+}
+
+.mute-btn.show { opacity: 1; }
+.mute-btn:hover { background: rgba(40, 44, 76, .8); }
+
+/* ---------------------------- 战斗画布 ---------------------------- */
+#fightCanvas {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 6;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 1.2s ease;
+}
+
+#fightCanvas.show { opacity: 1; }
+
+/* 战斗开始时压暗背景，让火柴人更醒目 */
+.fight-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 5;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 1.2s ease;
+    background:
+        radial-gradient(circle at 50% 80%, rgba(255, 150, 60, .12), transparent 42%),
+        radial-gradient(circle at 50% 46%, transparent 18%, rgba(5, 6, 16, .78) 92%);
+}
+
+.fight-backdrop.show { opacity: 1; }

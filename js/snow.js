@@ -154,14 +154,27 @@
         start();
     }
 
-    var subtitle = document.querySelector('.subtitle');
-    if (subtitle) {
-        subtitle.addEventListener('animationend', function () {
-            setTimeout(beginOnce, 500);
-        }, { once: true });
+    /* ------------------------------------------------------------
+       启动方式：现在由 js/audio.js 在 happy.mp3 播完之后调用
+       window.BirthdaySnow.start()，不再自己按动画结束时间抢跑。
+       如果 audio.js 没加载（例如单独调试本文件），仍保留原来的
+       兜底逻辑，避免页面永远不下雪。
+       ------------------------------------------------------------ */
+    window.BirthdaySnow = {
+        start: beginOnce,
+        isStarted: function () { return started; }
+    };
+
+    if (!window.__BIRTHDAY_AUDIO_CONTROLLED__) {
+        var subtitle = document.querySelector('.subtitle');
+        if (subtitle) {
+            subtitle.addEventListener('animationend', function () {
+                setTimeout(beginOnce, 500);
+            }, { once: true });
+        }
+        // 兜底：即使动画事件没有触发（例如浏览器差异），到点也照常开始
+        setTimeout(beginOnce, CONFIG.startDelay);
     }
-    // 兜底：即使动画事件没有触发（例如浏览器差异），到点也照常开始
-    setTimeout(beginOnce, CONFIG.startDelay);
 
     /* ------------------------- 窗口尺寸变化 ------------------------- */
     window.addEventListener('resize', function () {
